@@ -1,0 +1,20 @@
+__pycache__/
+*.pyc
+*.pyo
+*.localleaf.tmp
+.DS_Store
+Thumbs.db
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.bbl
+*.blg
+*.toc
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+example/*.pdf

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LocalLeaf — 本地 LaTeX 论文工作台</title>
+  <link rel="stylesheet" href="/vendor/codemirror.min.css" />
+  <link rel="stylesheet" href="/vendor/dialog.min.css" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- Top Header Bar (Overleaf-style dark chrome) -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand" title="LocalLeaf 本地 LaTeX 论文工作台">
+        <span class="brand-leaf">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
+            <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
+          </svg>
+        </span>
+        <span class="brand-name">LocalLeaf</span>
+      </div>
+      <div class="top-menu">
+        <button class="menu-btn" id="btn-toggle-sidebar" title="显示/隐藏文件树">文件</button>
+        <button class="menu-btn" id="btn-save-top" title="保存当前文件 (Ctrl+S)">保存</button>
+        <button class="menu-btn" id="btn-find-top" title="查找 (Ctrl+F)">查找</button>
+        <button class="menu-btn" id="btn-toggle-aux" title="显示/隐藏 LaTeX 中间文件">中间文件</button>
+      </div>
+    </div>
+
+    <div class="topbar-center">
+      <span id="paper-title" class="paper-title" title="当前论文标题">加载中...</span>
+    </div>
+
+    <div class="topbar-right">
+      <span id="save-badge" class="status-pill saved">已保存</span>
+      <div class="layout-switch" role="group" aria-label="布局切换">
+        <button class="layout-btn active" data-layout="split" title="双栏对比 (代码 + PDF)">双栏</button>
+        <button class="layout-btn" data-layout="editor" title="仅代码编辑">代码</button>
+        <button class="layout-btn" data-layout="pdf" title="仅 PDF 阅览">PDF</button>
+      </div>
+      <button class="icon-pill" id="btn-editor-theme" title="切换编辑器亮色/暗色主题">☀ 亮色编辑</button>
+    </div>
+  </header>
+
+  <!-- Main 3-Pane Workspace -->
+  <div class="workspace" id="workspace">
+    <!-- Left Sidebar: File Tree + Document Outline -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-section tree-section">
+        <div class="sidebar-header">
+          <span class="sidebar-title">文件树</span>
+          <div class="sidebar-actions">
+            <button class="tiny-btn" id="btn-new-file" title="新建文件">+</button>
+            <button class="tiny-btn" id="btn-refresh-tree" title="刷新文件树">↻</button>
+          </div>
+        </div>
+        <div class="tree-search-wrap">
+          <input id="tree-search" class="tree-search" type="text" placeholder="筛选文件..." />
+        </div>
+        <div id="file-tree" class="file-tree"></div>
+      </div>
+
+      <div class="outline-resizer" id="outline-resizer"></div>
+
+      <div class="sidebar-section outline-section" id="outline-section">
+        <div class="sidebar-header clickable" id="btn-toggle-outline">
+          <span class="sidebar-title">
+            <span id="outline-caret">▾</span> 文件大纲
+          </span>
+          <span id="outline-count" class="outline-count">0</span>
+        </div>
+        <div id="doc-outline" class="doc-outline"></div>
+      </div>
+    </aside>
+
+    <div class="v-resizer" id="resizer-left"></div>
+
+    <!-- Center Pane: Tabs + Toolbar + CodeMirror Editor / Asset Viewer -->
+    <main class="editor-pane" id="editor-pane">
+      <div class="tabs-bar" id="tabs-bar"></div>
+
+      <div class="editor-toolbar" id="editor-toolbar">
+        <div class="tb-group">
+          <button class="tb-btn" id="tb-undo" title="撤销 (Ctrl+Z)">↶</button>
+          <button class="tb-btn" id="tb-redo" title="重做 (Ctrl+Y)">↷</button>
+        </div>
+        <span class="tb-sep"></span>
+        <div class="tb-group">
+          <button class="tb-btn" id="tb-font-dec" title="减小字号">A-</button>
+          <span class="tb-font-val" id="tb-font-val">14px</span>
+          <button class="tb-btn" id="tb-font-inc" title="增大字号">A+</button>
+        </div>
+        <span class="tb-sep"></span>
+        <div class="tb-group">
+          <button class="tb-btn tb-bold" data-wrap="\textbf{|}" title="加粗 \textbf{}">B</button>
+          <button class="tb-btn tb-italic" data-wrap="\textit{|}" title="斜体 \textit{}">I</button>
+          <button class="tb-btn" data-wrap="$|$" title="行内公式 $...$">Σ</button>
+          <button class="tb-btn" data-wrap="\cite{|}" title="引用 \cite{}">cite</button>
+          <button class="tb-btn" data-wrap="\ref{|}" title="交叉引用 \ref{}">ref</button>
+          <button class="tb-btn" data-wrap="\texttt{|}" title="等宽 \texttt{}">tt</button>
+        </div>
+        <span class="tb-sep"></span>
+        <div class="tb-group">
+          <button class="tb-btn active" id="tb-wrap" title="自动换行开关">换行</button>
+          <button class="tb-btn" id="tb-find" title="查找/替换 (Ctrl+F)">🔍 查找</button>
+        </div>
+        <div class="tb-spacer"></div>
+        <div class="tb-group">
+          <span id="cursor-pos" class="cursor-pos">行 1, 列 1</span>
+        </div>
+      </div>
+
+      <div class="editor-body">
+        <div id="cm-host" class="cm-host"></div>
+        <div id="asset-preview" class="asset-preview hidden"></div>
+      </div>
+    </main>
+
+    <!-- Middle Resizer with Floating SyncTeX Jump Pill -->
+    <div class="v-resizer mid-resizer" id="resizer-mid">
+      <div class="synctex-pill" id="synctex-pill">
+        <button class="sync-btn" id="btn-sync-to-pdf" title="跳转到对应 PDF 页 (SyncTeX 正向跳转)">→</button>
+        <button class="sync-btn" id="btn-sync-to-tex" title="在右侧 PDF 上双击任意段落即可反跳回 TeX 代码">←</button>
+      </div>
+    </div>
+
+    <!-- Right Pane: Compile Bar + PDF.js Viewer + Slide-out Log -->
+    <section class="pdf-pane" id="pdf-pane">
+      <div class="pdf-toolbar">
+        <div class="compile-group">
+          <button class="compile-btn" id="btn-compile" title="保存并重新编译 (Ctrl+Enter)">
+            <span class="compile-icon" id="compile-icon">↻</span>
+            <span id="compile-label">重新编译</span>
+          </button>
+          <select id="compile-mode" class="compile-mode" title="编译模式：完整(pdflatex+bibtex) / 快速(pdflatex×2)">
+            <option value="fast">快速</option>
+            <option value="full" selected>完整</option>
+          </select>
+          <button class="log-btn" id="btn-toggle-log" title="查看编译日志与警告">
+            <span class="log-icon">☰</span>
+            <span id="log-badge" class="log-badge ok">0</span>
+          </button>
+          <a class="pdf-tb-btn" id="btn-download-pdf" href="/api/raw?path=main.pdf&download=1" title="下载 PDF">⬇</a>
+        </div>
+
+        <div class="pdf-nav-group">
+          <button class="pdf-tb-btn" id="btn-pdf-invert" title="PDF 护眼暗色反转">◐</button>
+          <button class="pdf-tb-btn" id="btn-prev-page" title="上一页">▲</button>
+          <div class="page-counter">
+            <input id="page-input" class="page-input" type="number" min="1" value="1" />
+            <span>/</span>
+            <span id="page-total">-</span>
+          </div>
+          <button class="pdf-tb-btn" id="btn-next-page" title="下一页">▼</button>
+          <button class="pdf-tb-btn" id="btn-zoom-out" title="缩小">−</button>
+          <button class="pdf-tb-btn zoom-label" id="btn-zoom-fit" title="适应宽度">100%</button>
+          <button class="pdf-tb-btn" id="btn-zoom-in" title="放大">+</button>
+        </div>
+      </div>
+
+      <!-- Compile Log Overlay Drawer -->
+      <div class="log-drawer hidden" id="log-drawer">
+        <div class="log-drawer-header">
+          <span id="log-summary-text">编译日志</span>
+          <div class="log-drawer-actions">
+            <button class="tiny-btn" id="btn-log-raw">原始日志</button>
+            <button class="tiny-btn" id="btn-close-log">✕</button>
+          </div>
+        </div>
+        <div class="log-drawer-body" id="log-drawer-body"></div>
+      </div>
+
+      <!-- PDF Canvas Scroll Area -->
+      <div class="pdf-viewer-wrap" id="pdf-viewer-wrap">
+        <div class="pdf-pages" id="pdf-pages">
+          <div class="pdf-empty">正在加载 PDF...</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Local Offline Vendor Scripts -->
+  <script src="/vendor/codemirror.min.js"></script>
+  <script src="/vendor/stex.min.js"></script>
+  <script src="/vendor/active-line.min.js"></script>
+  <script src="/vendor/matchbrackets.min.js"></script>
+  <script src="/vendor/closebrackets.min.js"></script>
+  <script src="/vendor/searchcursor.min.js"></script>
+  <script src="/vendor/search.min.js"></script>
+  <script src="/vendor/dialog.min.js"></script>
+  <script src="/vendor/pdf.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
